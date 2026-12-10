@@ -73,12 +73,12 @@ public final class DataImporter {
      */
     public static void importZip(InputStream zipStream, File externalFilesDir) throws IOException {
         if (!externalFilesDir.isDirectory() && !externalFilesDir.mkdirs()) {
-            throw new ImportException("No se pudo crear la carpeta de datos.");
+            throw new ImportException("Could not create the game data folder.");
         }
         File staging = new File(externalFilesDir, STAGING_DIR_NAME);
         deleteRecursive(staging);
         if (!staging.mkdirs()) {
-            throw new ImportException("No se pudo preparar la importación.");
+            throw new ImportException("Could not prepare the import.");
         }
         try {
             extract(zipStream, staging);
@@ -97,14 +97,14 @@ public final class DataImporter {
             }
             if (root == null) {
                 throw new ImportException(
-                        "El ZIP no contiene los datos del juego. Faltan archivos como: "
+                        "The ZIP does not contain the game data. Missing files include: "
                                 + summarize(missingFiles(closest)));
             }
 
             File target = dataDir(externalFilesDir);
             deleteRecursive(target);
             if (!root.renameTo(target)) {
-                throw new ImportException("No se pudo instalar los datos en la carpeta del juego.");
+                throw new ImportException("Could not install the data into the game folder.");
             }
         } finally {
             deleteRecursive(staging);
@@ -120,22 +120,22 @@ public final class DataImporter {
             while ((entry = zin.getNextEntry()) != null) {
                 String name = entry.getName().replace('\\', '/');
                 if (name.isEmpty() || name.startsWith("/") || name.contains(":")) {
-                    throw new ImportException("El ZIP contiene una ruta no válida: " + entry.getName());
+                    throw new ImportException("The ZIP contains an invalid path: " + entry.getName());
                 }
                 File out = new File(destination, name);
                 // Zip-slip guard: every entry must stay inside the staging folder.
                 if (!out.getCanonicalPath().startsWith(destinationPath)) {
-                    throw new ImportException("El ZIP contiene una ruta no válida: " + entry.getName());
+                    throw new ImportException("The ZIP contains an invalid path: " + entry.getName());
                 }
                 if (entry.isDirectory()) {
                     if (!out.isDirectory() && !out.mkdirs()) {
-                        throw new IOException("No se pudo crear " + out);
+                        throw new IOException("Could not create " + out);
                     }
                     continue;
                 }
                 File parent = out.getParentFile();
                 if (parent != null && !parent.isDirectory() && !parent.mkdirs()) {
-                    throw new IOException("No se pudo crear " + parent);
+                    throw new IOException("Could not create " + parent);
                 }
                 try (OutputStream os = new FileOutputStream(out)) {
                     byte[] buffer = new byte[64 * 1024];
@@ -179,7 +179,7 @@ public final class DataImporter {
     private static String summarize(List<String> missing) {
         int shown = Math.min(3, missing.size());
         return String.join(", ", missing.subList(0, shown))
-                + (missing.size() > shown ? " y " + (missing.size() - shown) + " más" : "");
+                + (missing.size() > shown ? " and " + (missing.size() - shown) + " more" : "");
     }
 
     static void deleteRecursive(File file) {

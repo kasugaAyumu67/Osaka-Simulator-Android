@@ -67,7 +67,7 @@ public class LauncherActivity extends Activity {
         root.addView(progress, matchWrap(dp(16)));
 
         importButton = new Button(this);
-        importButton.setText("Importar datos (.zip)");
+        importButton.setText("Import data (.zip)");
         importButton.setOnClickListener(v -> pickZip());
         root.addView(importButton, matchWrap(0));
 
@@ -92,18 +92,18 @@ public class LauncherActivity extends Activity {
 
     private void refresh() {
         if (filesDir == null) {
-            statusView.setText("No hay almacenamiento externo disponible; no se pueden guardar los datos.");
+            statusView.setText("No external storage is available, so the game data cannot be saved.");
             importButton.setEnabled(false);
             return;
         }
         File dir = DataImporter.dataDir(filesDir);
         List<String> missing = DataImporter.missingFiles(dir);
         if (!dir.exists()) {
-            statusView.setText("Faltan los datos del juego.\n\n"
-                    + "Importa un .zip que contenga la carpeta \"" + DataImporter.DATA_DIR_NAME + "\".");
+            statusView.setText("Game data is missing.\n\n"
+                    + "Import a .zip that contains the folder \"" + DataImporter.DATA_DIR_NAME + "\".");
         } else {
-            statusView.setText("Datos incompletos: faltan " + missing.size()
-                    + " archivos.\n\nImporta de nuevo el .zip original.");
+            statusView.setText("Incomplete data: " + missing.size()
+                    + " files are missing.\n\nImport the original .zip again.");
         }
         importButton.setEnabled(true);
     }
@@ -128,17 +128,17 @@ public class LauncherActivity extends Activity {
 
     private void importFrom(Uri uri) {
         setBusy(true);
-        statusView.setText("Importando datos… no cierres la app.");
+        statusView.setText("Importing data... please do not close the app.");
         final File target = filesDir;
         new Thread(() -> {
             String error = null;
             try (InputStream in = getContentResolver().openInputStream(uri)) {
                 if (in == null) {
-                    throw new IOException("No se pudo abrir el archivo seleccionado.");
+                    throw new IOException("Could not open the selected file.");
                 }
                 DataImporter.importZip(in, target);
             } catch (IOException | RuntimeException e) {
-                error = e.getMessage() != null ? e.getMessage() : "Error desconocido al importar.";
+                error = e.getMessage() != null ? e.getMessage() : "Unknown error while importing.";
             }
             final String result = error;
             runOnUiThread(() -> {
@@ -148,7 +148,7 @@ public class LauncherActivity extends Activity {
                 setBusy(false);
                 if (result != null) {
                     refresh();
-                    showMessage("No se pudo importar", result);
+                    showMessage("Import failed", result);
                 } else {
                     // Installed: this is the only time the setup screen is needed.
                     startGame();
