@@ -108,7 +108,7 @@ Coloque (ou aponte via `--data-dir`) sua cópia original de `Osaka Simulator FIN
 
 ## Android (APK, OpenGL ES 3.0)
 
-O workflow `Android APK` (`.github/workflows/android.yml`) gera `OsakaSimulatorRecomp-android.apk`, que é anexado à release quando a tag `v*` é criada (arm64-v8a e x86_64, Android 8.0+). Assim como no desktop, **o APK não contém os assets do jogo**.
+O workflow `Android APK` (`.github/workflows/android.yml`) gera `OsakaSimulatorRecomp-android.apk` como artefato do run (aba **Actions**, `release-android`). O APK não é anexado às releases do GitHub (arm64-v8a e x86_64, Android 8.0+). Assim como no desktop, **o APK não contém os assets do jogo**.
 
 ### Importar os dados originais (.zip)
 Ao abrir o app, a tela inicial mostra o estado dos dados. Toque em **Importar datos (.zip)**, escolha o `.zip` no seletor de arquivos do Android e aguarde. O botão **Jugar** só fica ativo quando todos os 17 arquivos `.bin` estão presentes.
