@@ -178,6 +178,7 @@ add_library(osaka_ui STATIC
     src/ui/bitmap_font.cpp
     src/ui/config_menu.cpp
     src/ui/config_menu_en.cpp
+    src/ui/debug_badge.cpp
     src/ui/screen_saver.cpp
 )
 
