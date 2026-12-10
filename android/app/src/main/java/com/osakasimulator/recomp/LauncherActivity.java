@@ -19,8 +19,9 @@ import java.io.InputStream;
 import java.util.List;
 
 /**
- * Start screen: imports the game data from a .zip picked with the system file picker,
- * then starts the native game (MainActivity). The game itself has no file-picker UI.
+ * Setup screen, shown only until the game data is installed. Once the .zip is imported the
+ * game starts right away, and every later launch of the app goes straight to the game
+ * (MainActivity) without showing this screen again.
  */
 public class LauncherActivity extends Activity {
 
@@ -29,13 +30,18 @@ public class LauncherActivity extends Activity {
     private File filesDir;
     private TextView statusView;
     private Button importButton;
-    private Button playButton;
     private ProgressBar progress;
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
         filesDir = getExternalFilesDir(null);
+
+        // Data already installed: skip the setup screen entirely.
+        if (isDataReady()) {
+            startGame();
+            return;
+        }
 
         int pad = dp(24);
         LinearLayout root = new LinearLayout(this);
@@ -63,13 +69,7 @@ public class LauncherActivity extends Activity {
         importButton = new Button(this);
         importButton.setText("Importar datos (.zip)");
         importButton.setOnClickListener(v -> pickZip());
-        root.addView(importButton, matchWrap(dp(12)));
-
-        playButton = new Button(this);
-        playButton.setText("Jugar");
-        playButton.setOnClickListener(v ->
-                startActivity(new Intent(this, MainActivity.class)));
-        root.addView(playButton, matchWrap(0));
+        root.addView(importButton, matchWrap(0));
 
         setContentView(root);
         refresh();
@@ -78,31 +78,34 @@ public class LauncherActivity extends Activity {
     @Override
     protected void onResume() {
         super.onResume();
-        // Coming back from the game (or after an import) the status may have changed.
-        refresh();
+        if (statusView != null && !isDataReady()) {
+            refresh();
+        }
+    }
+
+    private boolean isDataReady() {
+        if (filesDir == null) {
+            return false;
+        }
+        return DataImporter.missingFiles(DataImporter.dataDir(filesDir)).isEmpty();
     }
 
     private void refresh() {
         if (filesDir == null) {
             statusView.setText("No hay almacenamiento externo disponible; no se pueden guardar los datos.");
             importButton.setEnabled(false);
-            playButton.setEnabled(false);
             return;
         }
         File dir = DataImporter.dataDir(filesDir);
         List<String> missing = DataImporter.missingFiles(dir);
-        if (missing.isEmpty()) {
-            statusView.setText("Datos del juego listos.\n\n" + dir.getAbsolutePath());
-            playButton.setEnabled(true);
-        } else if (!dir.exists()) {
+        if (!dir.exists()) {
             statusView.setText("Faltan los datos del juego.\n\n"
                     + "Importa un .zip que contenga la carpeta \"" + DataImporter.DATA_DIR_NAME + "\".");
-            playButton.setEnabled(false);
         } else {
             statusView.setText("Datos incompletos: faltan " + missing.size()
                     + " archivos.\n\nImporta de nuevo el .zip original.");
-            playButton.setEnabled(false);
         }
+        importButton.setEnabled(true);
     }
 
     private void pickZip() {
@@ -143,20 +146,26 @@ public class LauncherActivity extends Activity {
                     return;
                 }
                 setBusy(false);
-                refresh();
                 if (result != null) {
+                    refresh();
                     showMessage("No se pudo importar", result);
                 } else {
-                    showMessage("Importación completa", "Los datos del juego se instalaron correctamente.");
+                    // Installed: this is the only time the setup screen is needed.
+                    startGame();
                 }
             });
         }, "osaka-import").start();
     }
 
+    // Opens the game and closes the setup screen, so it is never in the back stack.
+    private void startGame() {
+        startActivity(new Intent(this, MainActivity.class));
+        finish();
+    }
+
     private void setBusy(boolean busy) {
         progress.setVisibility(busy ? View.VISIBLE : View.GONE);
         importButton.setEnabled(!busy);
-        playButton.setEnabled(!busy && playButton.isEnabled());
     }
 
     private void showMessage(String title, String message) {
