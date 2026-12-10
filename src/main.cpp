@@ -26,6 +26,7 @@
 #include "render/hg_renderer.h"
 #include "ui/bitmap_font.h"
 #include "ui/debug_badge.h"
+#include "ui/debug_panel.h"
 #include "ui/config_menu.h"
 #include "ui/screen_saver.h"
 
@@ -511,90 +512,6 @@ int main(int argc, char* argv[]) {
             }
         }
 
-        // Developer-only shortcuts (active ONLY when --debug or F3 is enabled).
-        if (debug_mode && !config_menu.is_open()) {
-            if (input.key_pressed(SDL_SCANCODE_E)) {
-                screen_saver.notify_activity();
-                if (session.ending().is_active()) {
-                    session.ending().stop(&audio);
-                } else {
-                    session.shop().dismiss_broadcast(nullptr);
-                    session.ending().start(&audio, nullptr);
-                }
-            }
-            if (!session.ending().is_active()) {
-                if (input.key_pressed(SDL_SCANCODE_D)) {
-                    screen_saver.notify_activity();
-                    const auto next_tod = static_cast<osaka::game::TimeOfDay>(
-                        (static_cast<int>(session.room_time().current()) + 1) % 3);
-                    session.room_time().set_time_of_day(next_tod);
-                    session.room_time().apply_to_room(room_state);
-                    audio.play("kettei");
-                }
-                if (input.key_pressed(SDL_SCANCODE_T)) {
-                    screen_saver.notify_activity();
-                    if (!session.shop().is_active()) {
-                        session.trigger_shop_broadcast(&audio);
-                    } else {
-                        session.shop().dismiss_broadcast(&audio);
-                    }
-                }
-                if (!session.shop().is_active()) {
-                    if (input.key_pressed(SDL_SCANCODE_O)) {
-                        screen_saver.notify_activity();
-                        session.inventory().cycle_owned_outfit();
-                        session.inventory().apply_equipment_visuals(
-                            session.osaka().scene_state(),
-                            &osaka_gpu,
-                            session.osaka().face_index());
-                        audio.play("kettei");
-                    }
-                    if (input.key_pressed(SDL_SCANCODE_A)) {
-                        screen_saver.notify_activity();
-                        session.inventory().cycle_owned_accessory();
-                        session.inventory().apply_equipment_visuals(
-                            session.osaka().scene_state(),
-                            &osaka_gpu,
-                            session.osaka().face_index());
-                        audio.play("kettei");
-                    }
-                    if (input.key_pressed(SDL_SCANCODE_N)) {
-                        screen_saver.notify_activity();
-                        const auto routines = osaka::game::osaka_routines();
-                        for (size_t step = 1; step <= routines.size(); ++step) {
-                            const size_t cand = (manual_routine_idx + step) % routines.size();
-                            if (osaka::game::is_routine_unlocked(
-                                    routines[cand], session.inventory())) {
-                                manual_routine_idx = cand;
-                                session.osaka().start_routine(
-                                    routines[cand].id,
-                                    &audio,
-                                    /*immediate=*/false,
-                                    session.inventory().is_owned("kotatsu"));
-                                break;
-                            }
-                        }
-                    }
-                    if (input.key_pressed(SDL_SCANCODE_F)) {
-                        screen_saver.notify_activity();
-                        session.osaka().cycle_face_debug();
-                        session.inventory().apply_equipment_visuals(
-                            session.osaka().scene_state(),
-                            &osaka_gpu,
-                            session.osaka().face_index());
-                        audio.play("kettei");
-                    }
-                    if (input.key_pressed(SDL_SCANCODE_Y)) {
-                        screen_saver.notify_activity();
-                        session.inventory().add_money(5000);
-                        config_menu.set_status(session.inventory().money(),
-                                               session.inventory().collection_ratio());
-                        audio.play("kettei");
-                    }
-                }
-            }
-        }
-
         int draw_w = 1;
         int draw_h = 1;
         window.drawable_size(draw_w, draw_h);
@@ -617,9 +534,114 @@ int main(int argc, char* argv[]) {
                                                       mx,
                                                       my);
 
+        // Touch controls for the debug HUD. Each label runs the same action as its keyboard key,
+        // so phones without a keyboard can use the developer tools. The hit test uses the same
+        // layout that was drawn last frame.
+        const auto current_debug_mode = [&]() {
+            if (session.ending().is_active()) return osaka::ui::DebugPanelMode::Ending;
+            if (session.shop().is_active()) return osaka::ui::DebugPanelMode::Shop;
+            return osaka::ui::DebugPanelMode::Room;
+        };
+        osaka::ui::DebugAction debug_tap = osaka::ui::DebugAction::None;
+        if (debug_mode && font.is_loaded() && !config_menu.is_open() &&
+            input.mouse_pressed(osaka::platform::MouseButton::Left)) {
+            const auto mode = current_debug_mode();
+            const int hud_lines = mode == osaka::ui::DebugPanelMode::Room ? 4 : 1;
+            const auto layout =
+                osaka::ui::compute_debug_panel_layout(draw_w, draw_h, mode, hud_lines);
+            debug_tap = osaka::ui::debug_panel_hit(layout, mx, my);
+        }
+        const auto dbg_key = [&](SDL_Scancode sc, osaka::ui::DebugAction action) {
+            return input.key_pressed(sc) || debug_tap == action;
+        };
+
+        // Developer-only shortcuts (active ONLY when --debug or F3 is enabled).
+        if (debug_mode && !config_menu.is_open()) {
+            if (dbg_key(SDL_SCANCODE_E, osaka::ui::DebugAction::End)) {
+                screen_saver.notify_activity();
+                if (session.ending().is_active()) {
+                    session.ending().stop(&audio);
+                } else {
+                    session.shop().dismiss_broadcast(nullptr);
+                    session.ending().start(&audio, nullptr);
+                }
+            }
+            if (!session.ending().is_active()) {
+                if (dbg_key(SDL_SCANCODE_D, osaka::ui::DebugAction::Time)) {
+                    screen_saver.notify_activity();
+                    const auto next_tod = static_cast<osaka::game::TimeOfDay>(
+                        (static_cast<int>(session.room_time().current()) + 1) % 3);
+                    session.room_time().set_time_of_day(next_tod);
+                    session.room_time().apply_to_room(room_state);
+                    audio.play("kettei");
+                }
+                if (dbg_key(SDL_SCANCODE_T, osaka::ui::DebugAction::Tv)) {
+                    screen_saver.notify_activity();
+                    if (!session.shop().is_active()) {
+                        session.trigger_shop_broadcast(&audio);
+                    } else {
+                        session.shop().dismiss_broadcast(&audio);
+                    }
+                }
+                if (!session.shop().is_active()) {
+                    if (dbg_key(SDL_SCANCODE_O, osaka::ui::DebugAction::Outfit)) {
+                        screen_saver.notify_activity();
+                        session.inventory().cycle_owned_outfit();
+                        session.inventory().apply_equipment_visuals(
+                            session.osaka().scene_state(),
+                            &osaka_gpu,
+                            session.osaka().face_index());
+                        audio.play("kettei");
+                    }
+                    if (dbg_key(SDL_SCANCODE_A, osaka::ui::DebugAction::Accessory)) {
+                        screen_saver.notify_activity();
+                        session.inventory().cycle_owned_accessory();
+                        session.inventory().apply_equipment_visuals(
+                            session.osaka().scene_state(),
+                            &osaka_gpu,
+                            session.osaka().face_index());
+                        audio.play("kettei");
+                    }
+                    if (dbg_key(SDL_SCANCODE_N, osaka::ui::DebugAction::Routine)) {
+                        screen_saver.notify_activity();
+                        const auto routines = osaka::game::osaka_routines();
+                        for (size_t step = 1; step <= routines.size(); ++step) {
+                            const size_t cand = (manual_routine_idx + step) % routines.size();
+                            if (osaka::game::is_routine_unlocked(
+                                    routines[cand], session.inventory())) {
+                                manual_routine_idx = cand;
+                                session.osaka().start_routine(
+                                    routines[cand].id,
+                                    &audio,
+                                    /*immediate=*/false,
+                                    session.inventory().is_owned("kotatsu"));
+                                break;
+                            }
+                        }
+                    }
+                    if (dbg_key(SDL_SCANCODE_F, osaka::ui::DebugAction::Face)) {
+                        screen_saver.notify_activity();
+                        session.osaka().cycle_face_debug();
+                        session.inventory().apply_equipment_visuals(
+                            session.osaka().scene_state(),
+                            &osaka_gpu,
+                            session.osaka().face_index());
+                        audio.play("kettei");
+                    }
+                    if (dbg_key(SDL_SCANCODE_Y, osaka::ui::DebugAction::Money)) {
+                        screen_saver.notify_activity();
+                        session.inventory().add_money(5000);
+                        config_menu.set_status(session.inventory().money(),
+                                               session.inventory().collection_ratio());
+                        audio.play("kettei");
+                    }
+                }
+            }
+        }
+
         // Corner "Debug" badge (top-right, ui/debug_badge.h) toggles the debug HUD, same as F3.
         // It only reacts when no modal UI is open, and its hit area is padded for fingers.
-        bool debug_button_hit = false;
+        bool debug_button_hit = debug_tap != osaka::ui::DebugAction::None;
         if (debug_badge.is_ready() && !session.ending().is_active() && !config_menu.is_open() &&
             !session.shop().is_active()) {
             const float pad = 12.0f * std::max(1.0f, static_cast<float>(draw_h) / 540.0f);
@@ -685,7 +707,8 @@ int main(int argc, char* argv[]) {
         } else if (!session.ending().is_active()) {
             if (session.shop().is_active()) {
                 // Real mouse click on TSU_HANTV screen (TsuHanTV_HitTestBuyButton VA 0x00426860).
-                if (input.mouse_pressed(osaka::platform::MouseButton::Left) &&
+                if (!debug_button_hit &&
+                    input.mouse_pressed(osaka::platform::MouseButton::Left) &&
                     session.shop().hit_test_buy_button(mx, my, draw_w, draw_h)) {
                     const osaka::game::ItemDef* bought = session.shop().current_offer();
                     const auto res =
@@ -849,27 +872,35 @@ int main(int argc, char* argv[]) {
             }
         }
 
-        // Optional Debug HUD (ONLY visible when --debug or F3 is enabled).
+        // Optional Debug HUD (ONLY visible when --debug or F3 is enabled). Text is larger and has a
+        // dark shadow so it reads over the room. The labels under it are tappable (see above).
         if (debug_mode && font.is_loaded()) {
             const float white[4] = {1.0f, 1.0f, 1.0f, 1.0f};
             const float yellow[4] = {1.0f, 0.95f, 0.45f, 1.0f};
-            if (session.ending().is_active()) {
+            const float shadow[4] = {0.0f, 0.0f, 0.0f, 0.9f};
+            const auto hud_mode = current_debug_mode();
+            const int hud_lines = hud_mode == osaka::ui::DebugPanelMode::Room ? 4 : 1;
+            const auto layout =
+                osaka::ui::compute_debug_panel_layout(draw_w, draw_h, hud_mode, hud_lines);
+
+            const auto draw_line = [&](std::string_view text, float x, float y, const float color[4]) {
+                const float scale = osaka::ui::debug_panel_fit_scale(layout, text.size(), draw_w);
+                const float off = 2.0f * scale;
+                font.draw_text(gl, text, x + off, y + off, scale, draw_w, draw_h, shadow);
+                font.draw_text(gl, text, x, y, scale, draw_w, draw_h, color);
+            };
+
+            if (hud_mode == osaka::ui::DebugPanelMode::Ending) {
                 char end_hud[160]{};
                 std::snprintf(end_hud,
                               sizeof(end_hud),
-                              "[DEBUG] ENDING  %.1fs / %.1fs  [ESC] SKIP",
+                              "[DEBUG] ENDING  %.1fs / %.1fs",
                               session.ending().elapsed_seconds(),
                               session.ending().total_duration_seconds());
-                font.draw_text(gl, end_hud, 16.0f, 16.0f, 0.85f, draw_w, draw_h, yellow);
-            } else if (session.shop().is_active()) {
-                font.draw_text(gl,
-                               session.shop().build_hud_text(session.inventory()),
-                               16.0f,
-                               16.0f,
-                               0.85f,
-                               draw_w,
-                               draw_h,
-                               yellow);
+                draw_line(end_hud, layout.hud_x, layout.hud_y, yellow);
+            } else if (hud_mode == osaka::ui::DebugPanelMode::Shop) {
+                draw_line(session.shop().build_hud_text(session.inventory()),
+                          layout.hud_x, layout.hud_y, yellow);
             } else {
                 const auto* routine = session.osaka().current_routine();
                 const auto* outfit = session.inventory().equipped_outfit();
@@ -881,20 +912,27 @@ int main(int argc, char* argv[]) {
                     case osaka::game::RoutinePhase::Loop:   phase_lbl = "LOOP"; break;
                     case osaka::game::RoutinePhase::Exit:   phase_lbl = "EXIT"; break;
                 }
-                char hud[256]{};
-                std::snprintf(hud,
-                              sizeof(hud),
-                              "[F3 DEBUG] YEN:%d  ITEMS:%zu/%zu  PROPS:%zu  TIME:%s\n"
-                              "ACT:%s(%s)  OUTFIT:%s  [T]TV [O]OUT [A]ACC [N]ACT [F]FACE [Y]+5K [D]TIME [E]END",
-                              session.inventory().money(),
+                char lines[4][64]{};
+                std::snprintf(lines[0], sizeof(lines[0]), "[DEBUG] YEN:%d", session.inventory().money());
+                std::snprintf(lines[1], sizeof(lines[1]), "ITEMS:%zu/%zu  PROPS:%zu",
                               session.inventory().unlocked_count(),
                               session.inventory().total_items(),
-                              room_props.visible_prop_count(),
+                              room_props.visible_prop_count());
+                std::snprintf(lines[2], sizeof(lines[2]), "TIME:%s  ACT:%s(%s)",
                               session.room_time().label(),
                               routine ? routine->id : "idle",
-                              phase_lbl,
-                              outfit ? outfit->id : "none");
-                font.draw_text(gl, hud, 12.0f, 12.0f, 0.75f, draw_w, draw_h, white);
+                              phase_lbl);
+                std::snprintf(lines[3], sizeof(lines[3]), "OUTFIT:%s", outfit ? outfit->id : "none");
+                for (int i = 0; i < 4; ++i) {
+                    draw_line(lines[i], layout.hud_x,
+                              layout.hud_y + static_cast<float>(i) * layout.hud_line_h, white);
+                }
+            }
+
+            if (!config_menu.is_open()) {
+                for (const auto& b : layout.buttons) {
+                    draw_line(b.text, b.x + layout.cell * 0.5f, b.y + layout.cell * 0.4f, yellow);
+                }
             }
         }
 
