@@ -111,7 +111,7 @@ Coloque (ou aponte via `--data-dir`) sua cópia original de `Osaka Simulator FIN
 O workflow `Android APK` (`.github/workflows/android.yml`) gera `OsakaSimulatorRecomp-android.apk` como artefato do run (aba **Actions**, `release-android`). O APK não é anexado às releases do GitHub (arm64-v8a e x86_64, Android 8.0+). Assim como no desktop, **o APK não contém os assets do jogo**.
 
 ### Importar os dados originais (.zip)
-Ao abrir o app, a tela inicial mostra o estado dos dados. Toque em **Importar datos (.zip)**, escolha o `.zip` no seletor de arquivos do Android e aguarde. O botão **Jugar** só fica ativo quando todos os 17 arquivos `.bin` estão presentes.
+A tela de configuração só aparece enquanto os dados não estão instalados. Toque em **Importar datos (.zip)**, escolha o `.zip` no seletor de arquivos do Android e aguarde. Quando todos os 17 arquivos `.bin` estiverem presentes, o jogo abre sozinho. Nas próximas vezes, o app vai direto ao jogo sem essa tela.
 
 O `.zip` pode ter a pasta `Osaka Simulator FINAL/` na raiz ou dentro de outra pasta, e pode usar `\` ou `/` nos caminhos. A estrutura interna precisa ser a original (`model/`, `animation/`, `clipper/`, `sound/`). Nomes de arquivo são sensíveis a maiúsculas. Uma nova importação substitui a anterior. Se a importação falhar, a instalação atual não é alterada.
 
@@ -150,6 +150,7 @@ Cada ação do mouse no PC tem um equivalente no celular:
 | Clique direito | **Segurar** um dedo parado (~0,45 s) ou **tocar com dois dedos** | Cancelar diálogos (Sair / Inicializar), abrir ou fechar o `CONFIGMENU` |
 | Tecla `M` | — | Continua disponível só no PC |
 | `ESC` | **Botão Voltar** | Fecha o menu ou sai salvando o progresso |
+| Tecla `F3` | Botão **[DBG]** no canto inferior direito | Liga ou desliga o HUD de debug (amarelo = ligado) |
 
 Os gestos de dois dedos não disparam clique direito ao pousar o segundo dedo, só ao soltar os dois sem mover, então a pinça não abre o menu por engano.
 
