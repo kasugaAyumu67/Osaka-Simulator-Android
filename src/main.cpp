@@ -25,6 +25,7 @@
 #include "render/gl_loader.h"
 #include "render/hg_renderer.h"
 #include "ui/bitmap_font.h"
+#include "ui/debug_badge.h"
 #include "ui/config_menu.h"
 #include "ui/screen_saver.h"
 
@@ -274,6 +275,9 @@ int main(int argc, char* argv[]) {
         session.inventory().reset_new_game();
         session.osaka().sync_with_inventory(session.inventory());
     }
+    // Free view is a config option; enabling it after the save load keeps the restored eye.
+    camera.set_free_view(cfg.is_free_view());
+
     // Matches App_System_InitAll (VA 0x00459310): consume ClearMode=1 once on boot and reset to 0.
     if (cfg.clear_mode != 0) {
         cfg.clear_mode = 0;
@@ -300,6 +304,7 @@ int main(int argc, char* argv[]) {
     room_props.update(session.inventory(), session.osaka());
 
     osaka::ui::BitmapFont font;
+    osaka::ui::DebugBadge debug_badge;
     if (!font.load_from_archive(texture_archives[0], &err)) {
         OSAKA_LOG_ERR( "[warn] BitmapFont load failed: %s\n", err.c_str());
     }
@@ -366,6 +371,7 @@ int main(int argc, char* argv[]) {
         smoke_gpu.reset_gpu_handles();
         screensaver_gpu.reset_gpu_handles();
         font.reset_gpu_handles();
+        debug_badge.reset_gpu_handles();
         if (!osaka::gl::load(gl)) {
             return false;
         }
@@ -389,6 +395,7 @@ int main(int argc, char* argv[]) {
         if (font.is_loaded()) {
             font.init_gpu(gl, nullptr);
         }
+        debug_badge.init_gpu(gl, nullptr);
         gl_gen = window.gl_context_generation();
         return true;
     };
@@ -610,22 +617,13 @@ int main(int argc, char* argv[]) {
                                                       mx,
                                                       my);
 
-        // Small corner button (bottom-right, "[DBG]") that toggles the debug HUD, same as F3.
-        // It only reacts when no modal UI is open, and its tap area is padded for fingers.
-        const std::string_view dbg_label = "[DBG]";
-        const float dbg_k = std::max(1.0f, static_cast<float>(draw_h) / 540.0f);
-        const float dbg_scale = 0.75f * dbg_k;
-        const float dbg_margin = 8.0f * dbg_k;
+        // Corner "Debug" badge (top-right, ui/debug_badge.h) toggles the debug HUD, same as F3.
+        // It only reacts when no modal UI is open, and its hit area is padded for fingers.
         bool debug_button_hit = false;
-        if (font.is_loaded() && !session.ending().is_active() && !config_menu.is_open() &&
+        if (debug_badge.is_ready() && !session.ending().is_active() && !config_menu.is_open() &&
             !session.shop().is_active()) {
-            const auto dbg_m = font.measure(dbg_label, dbg_scale);
-            const float pad = 20.0f * dbg_k;
-            const float bx0 = static_cast<float>(draw_w) - dbg_margin - dbg_m.width - pad;
-            const float by0 = static_cast<float>(draw_h) - dbg_margin - dbg_m.height - pad;
-            const float bx1 = static_cast<float>(draw_w) - dbg_margin + pad;
-            const float by1 = static_cast<float>(draw_h) - dbg_margin + pad;
-            const bool over = mx >= bx0 && mx <= bx1 && my >= by0 && my <= by1;
+            const float pad = 12.0f * std::max(1.0f, static_cast<float>(draw_h) / 540.0f);
+            const bool over = osaka::ui::DebugBadge::hit(mx, my, draw_w, draw_h, pad);
             if (over && input.mouse_pressed(osaka::platform::MouseButton::Left)) {
                 debug_mode = !debug_mode;
                 screen_saver.notify_activity();
@@ -672,6 +670,7 @@ int main(int argc, char* argv[]) {
                 } else if (action == osaka::ui::ConfigMenuAction::ConfigChanged) {
                     camera.set_mode(cfg.camera_mode ? osaka::engine::CameraMode::Auto
                                                     : osaka::engine::CameraMode::Manual);
+                    camera.set_free_view(cfg.is_free_view());
                     audio.set_enabled(cfg.sound_mode != 0);
                     window.set_topmost(cfg.is_topmost());
                     window.set_fix_mode(cfg.is_position_fixed());
@@ -716,7 +715,9 @@ int main(int argc, char* argv[]) {
             } else {
                 // Matches App_System_HitTestCursor (VA 0x00459BF0) hit==2 -> CameraManual_Update
                 // (VA 0x0040CBC0): left-click inside the room orbits Manual Camera only.
-                if (!debug_button_hit && camera.mode() == osaka::engine::CameraMode::Manual) {
+                // Free view also takes drags (orbit) regardless of the Manual/Auto setting.
+                if (!debug_button_hit &&
+                    (camera.mode() == osaka::engine::CameraMode::Manual || camera.free_view())) {
                     const float drag_dx = input.mouse_down(osaka::platform::MouseButton::Left)
                                               ? static_cast<float>(input.mouse_dx())
                                               : 0.0f;
@@ -897,15 +898,9 @@ int main(int argc, char* argv[]) {
             }
         }
 
-        // Corner [DBG] button: yellow when the debug HUD is on, dim white when off.
-        if (font.is_loaded() && !session.ending().is_active() && !config_menu.is_open()) {
-            const float dbg_on[4] = {1.0f, 0.95f, 0.45f, 1.0f};
-            const float dbg_off[4] = {1.0f, 1.0f, 1.0f, 0.55f};
-            const auto dbg_m = font.measure(dbg_label, dbg_scale);
-            font.draw_text(gl, dbg_label,
-                           static_cast<float>(draw_w) - dbg_margin - dbg_m.width,
-                           static_cast<float>(draw_h) - dbg_margin - dbg_m.height,
-                           dbg_scale, draw_w, draw_h, debug_mode ? dbg_on : dbg_off);
+        // Corner "Debug" badge: hidden while the config menu or the ending sequence is up.
+        if (debug_badge.is_ready() && !session.ending().is_active() && !config_menu.is_open()) {
+            debug_badge.draw(gl, draw_w, draw_h);
         }
 
         window.swap_buffers();
@@ -928,6 +923,7 @@ int main(int argc, char* argv[]) {
 
     session.ending().stop(&audio);
     font.destroy_gpu(gl);
+    debug_badge.destroy_gpu(gl);
     screensaver_gpu.destroy(gl);
     smoke_gpu.destroy(gl);
     endroll_gpu.destroy(gl);
