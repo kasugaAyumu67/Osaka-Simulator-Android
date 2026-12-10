@@ -108,21 +108,19 @@ Coloque (ou aponte via `--data-dir`) sua cópia original de `Osaka Simulator FIN
 
 ## Android (APK, OpenGL ES 3.0)
 
-O workflow de release gera `OsakaSimulatorRecomp-android.apk` (arm64-v8a e x86_64, Android 8.0+). Assim como no desktop, **o APK não contém os assets do jogo**.
+O workflow `Android APK` (`.github/workflows/android.yml`) gera `OsakaSimulatorRecomp-android.apk`, que é anexado à release quando a tag `v*` é criada (arm64-v8a e x86_64, Android 8.0+). Assim como no desktop, **o APK não contém os assets do jogo**.
 
-### Instalação dos dados originais
-Copie a pasta `Osaka Simulator FINAL/` para o diretório de arquivos externos do app:
+### Importar os dados originais (.zip)
+Ao abrir o app, a tela inicial mostra o estado dos dados. Toque em **Importar datos (.zip)**, escolha o `.zip` no seletor de arquivos do Android e aguarde. O botão **Jugar** só fica ativo quando todos os 17 arquivos `.bin` estão presentes.
 
-```
-Android/data/com.osakasimulator.recomp/files/Osaka Simulator FINAL/
-```
+O `.zip` pode ter a pasta `Osaka Simulator FINAL/` na raiz ou dentro de outra pasta, e pode usar `\` ou `/` nos caminhos. A estrutura interna precisa ser a original (`model/`, `animation/`, `clipper/`, `sound/`). Nomes de arquivo são sensíveis a maiúsculas. Uma nova importação substitui a anterior. Se a importação falhar, a instalação atual não é alterada.
 
-Via ADB, por exemplo:
+Os arquivos ficam em `Android/data/com.osakasimulator.recomp/files/Osaka Simulator FINAL/`. Progresso e configurações são salvos em `.../files/save/`.
+
+Alternativa via ADB, sem o seletor:
 ```bash
 adb push "Osaka Simulator FINAL" /sdcard/Android/data/com.osakasimulator.recomp/files/
 ```
-
-Progresso e configurações são salvos em `.../files/save/`. Em aparelhos que bloqueiam `Android/data` para transferência por USB, use ADB ou um gerenciador de arquivos com acesso a essa pasta.
 
 ### Controles por toque
 - **Toque** = clique esquerdo (comprar na `TSU_HANTV`, interagir com a UI 3D).
