@@ -18,7 +18,9 @@ layout(location = 5) in uvec4 aBoneIndices;
 
 uniform mat4 uModel;
 uniform mat4 uViewProj;
-uniform mat4 uBones[64];
+)GLSL"
+"uniform mat4 uBones[" HG_STR(HG_MAX_BONES) "];\n"
+R"GLSL(
 
 uniform int uWeightCount;
 uniform int uUseVertexColor;

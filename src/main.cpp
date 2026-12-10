@@ -35,6 +35,14 @@
 #include <string>
 #include <vector>
 
+// Errors go to stderr on desktop. On Android stderr is not shown in logcat, so use SDL_Log
+// (tag "SDL") instead; that is where the reason for a silent exit shows up.
+#if defined(__ANDROID__)
+#define OSAKA_LOG_ERR(...) SDL_Log(__VA_ARGS__)
+#else
+#define OSAKA_LOG_ERR(...) std::fprintf(stderr, __VA_ARGS__)
+#endif
+
 #if defined(__ANDROID__)
 #include <SDL_main.h>   // Android entry point: SDLActivity calls SDL_main(argc, argv)
 #include <SDL_system.h> // SDL_AndroidGetExternalStoragePath
@@ -136,7 +144,7 @@ int main(int argc, char* argv[]) {
             } else if (std::strcmp(lv, "en") == 0) {
                 ui_lang = osaka::ui::UiLanguage::English;
             } else {
-                std::fprintf(stderr, "Invalid --lang value: %s (expected en or jp)\n", lv);
+                OSAKA_LOG_ERR( "Invalid --lang value: %s (expected en or jp)\n", lv);
                 return 1;
             }
         } else if (std::strcmp(argv[i], "--msaa") == 0 && i + 1 < argc) {
@@ -146,14 +154,14 @@ int main(int argc, char* argv[]) {
         } else if (std::strcmp(argv[i], "--window-mode") == 0 && i + 1 < argc) {
             override_window_mode = std::atoi(argv[++i]);
         } else {
-            std::fprintf(stderr, "Unknown option: %s\n", argv[i]);
+            OSAKA_LOG_ERR( "Unknown option: %s\n", argv[i]);
             print_usage(argv[0]);
             return 1;
         }
     }
 
     if (osaka::game::is_path_inside_dir(save_dir, data_dir)) {
-        std::fprintf(stderr,
+        OSAKA_LOG_ERR(
                      "[error] --save-dir (%s) must be outside read-only --data-dir (%s)\n",
                      save_dir.string().c_str(),
                      data_dir.string().c_str());
@@ -204,7 +212,7 @@ int main(int argc, char* argv[]) {
         !anim01.load(data_dir, *osaka::assets::find_archive("animation01"), &err) ||
         !anim02.load(data_dir, *osaka::assets::find_archive("animation02"), &err) ||
         !anim03.load(data_dir, *osaka::assets::find_archive("animation03"), &err)) {
-        std::fprintf(stderr, "[error] Failed to load model/animation archives: %s\n", err.c_str());
+        OSAKA_LOG_ERR( "[error] Failed to load model/animation archives: %s\n", err.c_str());
         return 1;
     }
     const bool has_clip_arch =
@@ -215,7 +223,7 @@ int main(int argc, char* argv[]) {
     for (const char* tid : {"texture00", "texture01", "texture02", "texture03", "texture04"}) {
         osaka::assets::BinArchive ta;
         if (!ta.load(data_dir, *osaka::assets::find_archive(tid), &err)) {
-            std::fprintf(stderr, "[error] %s\n", err.c_str());
+            OSAKA_LOG_ERR( "[error] %s\n", err.c_str());
             return 1;
         }
         texture_archives.push_back(std::move(ta));
@@ -226,7 +234,7 @@ int main(int argc, char* argv[]) {
     osaka::hg::HgFile cloth_file;
     if (!load_hg_entry(model00, "ROOM", room_file, err) ||
         !load_hg_entry(model04, "DYNAMICSCLOTHPINK", cloth_file, err)) {
-        std::fprintf(stderr, "[error] %s\n", err.c_str());
+        OSAKA_LOG_ERR( "[error] %s\n", err.c_str());
         return 1;
     }
 
@@ -236,7 +244,7 @@ int main(int argc, char* argv[]) {
 
     osaka::game::RoomPropsManager room_props;
     if (!room_props.init(model00, model04, &err)) {
-        std::fprintf(stderr, "[error] RoomPropsManager::init failed: %s\n", err.c_str());
+        OSAKA_LOG_ERR( "[error] RoomPropsManager::init failed: %s\n", err.c_str());
         return 1;
     }
 
@@ -251,11 +259,11 @@ int main(int argc, char* argv[]) {
 
     osaka::game::GameSession session;
     if (!session.init(model01, model03, model04, anim00, anim01, anim03, &err)) {
-        std::fprintf(stderr, "[error] GameSession::init failed: %s\n", err.c_str());
+        OSAKA_LOG_ERR( "[error] GameSession::init failed: %s\n", err.c_str());
         return 1;
     }
     if (!session.load_progress(data_dir, save_dir, cfg, &camera, &err)) {
-        std::fprintf(stderr, "[warn] Save load failed (%s); starting New Game\n", err.c_str());
+        OSAKA_LOG_ERR( "[warn] Save load failed (%s); starting New Game\n", err.c_str());
         session.inventory().reset_new_game();
         session.osaka().sync_with_inventory(session.inventory());
     }
@@ -269,7 +277,7 @@ int main(int argc, char* argv[]) {
     if (!initial_routine.empty()) {
         if (!session.osaka().start_routine_if_unlocked(
                 initial_routine, session.inventory(), nullptr, /*immediate=*/true)) {
-            std::fprintf(stderr,
+            OSAKA_LOG_ERR(
                          "[warn] Ignoring --routine %s (unknown or not unlocked in tsu_han.dat)\n",
                          initial_routine.c_str());
         }
@@ -286,7 +294,7 @@ int main(int argc, char* argv[]) {
 
     osaka::ui::BitmapFont font;
     if (!font.load_from_archive(texture_archives[0], &err)) {
-        std::fprintf(stderr, "[warn] BitmapFont load failed: %s\n", err.c_str());
+        OSAKA_LOG_ERR( "[warn] BitmapFont load failed: %s\n", err.c_str());
     }
 
     osaka::ui::ConfigMenuController config_menu;
@@ -302,7 +310,7 @@ int main(int argc, char* argv[]) {
     const auto audio_backend =
         no_audio ? osaka::audio::AudioBackend::Null : osaka::audio::AudioBackend::Sdl2;
     if (!audio.init(data_dir, cfg, audio_backend, &err)) {
-        std::fprintf(stderr, "[warn] Audio fallback to Null (%s)\n", err.c_str());
+        OSAKA_LOG_ERR( "[warn] Audio fallback to Null (%s)\n", err.c_str());
         audio.init(data_dir, cfg, osaka::audio::AudioBackend::Null, nullptr);
     }
 
@@ -327,7 +335,7 @@ int main(int argc, char* argv[]) {
     window.set_drag_mode(osaka::platform::WindowDragMode::ClipperBorder);
     window.set_msaa_samples(msaa_samples);
     if (!window.create(cfg, kAppTitle, load_mask_for_cfg(cfg), &err)) {
-        std::fprintf(stderr, "[error] %s\n", err.c_str());
+        OSAKA_LOG_ERR( "[error] %s\n", err.c_str());
         return 1;
     }
 
@@ -355,7 +363,7 @@ int main(int argc, char* argv[]) {
             return false;
         }
         if (!renderer.init(gl, &texture_archives, &err)) {
-            std::fprintf(stderr, "[error] HgRenderer::init failed: %s\n", err.c_str());
+            OSAKA_LOG_ERR( "[error] HgRenderer::init failed: %s\n", err.c_str());
             return false;
         }
         room_gpu.upload(gl, room_state);

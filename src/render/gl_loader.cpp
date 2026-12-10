@@ -103,12 +103,17 @@ bool load(Functions& out_funcs) {
 std::string make_shader_source(const char* src) {
 #if defined(OSAKA_GLES)
     std::string out(src);
+    // GLSL ES requires #version to be the first statement: no leading newline or comment.
+    // Our raw shader literals start with a newline, which desktop drivers tolerate but
+    // strict ES compilers reject.
     const std::string desktop_version = "#version 330 core";
     const size_t pos = out.find(desktop_version);
-    if (pos != std::string::npos) {
-        out.replace(pos, desktop_version.size(),
-                    "#version 300 es\nprecision highp float;\nprecision highp int;");
+    if (pos == std::string::npos) {
+        return out;
     }
+    out.erase(0, pos);
+    out.replace(0, desktop_version.size(),
+                "#version 300 es\nprecision highp float;\nprecision highp int;");
     return out;
 #else
     return std::string(src);

@@ -835,7 +835,7 @@ void HgRenderer::draw_scene(const osaka::gl::Functions& gl,
                 const HgSceneState& skel = (skeleton_override != nullptr) ? *skeleton_override : state;
                 skel.compute_bone_palette(*item.mat, bone_palette);
                 const GLsizei count =
-                    static_cast<GLsizei>(std::min<size_t>(bone_palette.size(), 64u));
+                    static_cast<GLsizei>(std::min<size_t>(bone_palette.size(), static_cast<size_t>(HG_MAX_BONES)));
                 if (count > 0) {
                     gl.UniformMatrix4fv(shader_.u_bones, count, GL_FALSE, bone_palette[0].data());
                 }

@@ -1,5 +1,16 @@
 #pragma once
 
+// Bone palette size for skinning. GLES 3.0 guarantees only 256 vertex uniform vectors, and
+// uBones[N] takes N vectors per matrix (4 each). The original DX8 shader used at most 20
+// bones per draw, so 32 on Android leaves room for the other uniforms.
+#if defined(__ANDROID__)
+#define HG_MAX_BONES 32
+#else
+#define HG_MAX_BONES 64
+#endif
+#define HG_STR_INNER(x) #x
+#define HG_STR(x) HG_STR_INNER(x)
+
 // GLSL 330 core equivalents of the 15 DirectX 8 Hg* shaders (.vsa / .psa).
 // See docs/05-shaders-e-render.md for full disassembly and register mapping.
 

@@ -108,17 +108,16 @@ Coloque (ou aponte via `--data-dir`) sua cópia original de `Osaka Simulator FIN
 
 ## Android (APK, OpenGL ES 3.0)
 
-The `Android APK` workflow (`.github/workflows/android.yml`) generates `OsakaSimulatorRecomp-android.apk` as a run artifact (available under the **Actions** tab, under `release-android`). The APK is not attached to GitHub releases (supports arm64-v8a Android 8.0+). As with the desktop version, **the APK does not contain the game assets**.
+O workflow `Android APK` (`.github/workflows/android.yml`) gera `OsakaSimulatorRecomp-android.apk` como artefato do run (aba **Actions**, `release-android`). O APK não é anexado às releases do GitHub (arm64-v8a e x86_64, Android 8.0+). Assim como no desktop, **o APK não contém os assets do jogo**.
 
-### Import the original data (.zip)
+### Importar os dados originais (.zip)
+Ao abrir o app, a tela inicial mostra o estado dos dados. Toque em **Importar datos (.zip)**, escolha o `.zip` no seletor de arquivos do Android e aguarde. O botão **Jugar** só fica ativo quando todos os 17 arquivos `.bin` estão presentes.
 
-When you open the app, the home screen shows the data status. Tap on **Importar datos (.zip)**, choose the `.zip` in the Android file picker and wait. The button **Jugar** só fica ativo quando todos os 17 arquivos `.bin` estão presentes.
+O `.zip` pode ter a pasta `Osaka Simulator FINAL/` na raiz ou dentro de outra pasta, e pode usar `\` ou `/` nos caminhos. A estrutura interna precisa ser a original (`model/`, `animation/`, `clipper/`, `sound/`). Nomes de arquivo são sensíveis a maiúsculas. Uma nova importação substitui a anterior. Se a importação falhar, a instalação atual não é alterada.
 
-The `.zip` file may contain the `Osaka Simulator FINAL/` folder at the root level or nested within another folder, and it may use either `\` or `/` in its paths. The internal structure must remain as originally defined (`model/`, `animation/`, `clipper/`, `sound/`). Filenames are case-sensitive. A new import will replace the previous one. If an import fails, the current installation remains unchanged.
+Os arquivos ficam em `Android/data/com.osakasimulator.recomp/files/Osaka Simulator FINAL/`. Progresso e configurações são salvos em `.../files/save/`.
 
-The files are located at `Android/data/com.osakasimulator.recomp/files/Osaka Simulator FINAL/`. Progress and settings are saved in `.../files/save/`.
-
-Alternative via ADB, without the selector:
+Alternativa via ADB, sem o seletor:
 ```bash
 adb push "Osaka Simulator FINAL" /sdcard/Android/data/com.osakasimulator.recomp/files/
 ```
