@@ -16,6 +16,7 @@
 #include "render/hg_renderer.h"
 #include "ui/bitmap_font.h"
 #include "ui/config_menu.h"
+#include "ui/debug_panel.h"
 #include "ui/screen_saver.h"
 
 #include <cmath>
@@ -569,6 +570,69 @@ void test_real_cloth_font_and_ui_assets(const fs::path& data_dir) {
                 total_springs_verified);
 }
 
+void test_debug_panel_unit() {
+    using namespace osaka::ui;
+
+    struct Vp { int w; int h; };
+    const Vp viewports[] = {{640, 480}, {1280, 720}, {2400, 1080}, {1080, 2400}};
+
+    for (const Vp& vp : viewports) {
+        // Expected button count per mode: every keyboard shortcut is reachable by touch in the room.
+        const struct { DebugPanelMode mode; size_t buttons; } modes[] = {
+            {DebugPanelMode::Room, 8}, {DebugPanelMode::Shop, 2}, {DebugPanelMode::Ending, 1}};
+        for (const auto& m : modes) {
+            const auto layout = compute_debug_panel_layout(vp.w, vp.h, m.mode, 4);
+            if (layout.buttons.size() != m.buttons) {
+                fail("DebugPanel button count mismatch at " + std::to_string(vp.w) + "x" +
+                     std::to_string(vp.h));
+            }
+            for (const auto& b : layout.buttons) {
+                // Each button fully on screen.
+                if (b.x < 0.0f || b.y < 0.0f || b.x + b.w > vp.w || b.y + b.h > vp.h) {
+                    fail("DebugPanel button off-screen: " + b.text);
+                }
+                // Tapping the centre of a button triggers its own action.
+                const DebugAction got = debug_panel_hit(layout, b.x + b.w * 0.5f, b.y + b.h * 0.5f);
+                if (got != b.action) {
+                    fail("DebugPanel hit-test mismatch for " + b.text);
+                }
+            }
+            // Taps far from any button do nothing.
+            if (debug_panel_hit(layout, static_cast<float>(vp.w) - 1.0f,
+                                static_cast<float>(vp.h) - 1.0f) != DebugAction::None) {
+                fail("DebugPanel hit-test matched an empty corner");
+            }
+        }
+        // Text must be at least as large as the old 0.75-scale HUD (12 px glyphs at 640x480).
+        const auto room = compute_debug_panel_layout(vp.w, vp.h, DebugPanelMode::Room, 4);
+        if (room.cell < 12.0f) {
+            fail("DebugPanel text smaller than the original HUD");
+        }
+    }
+
+    // Buttons of the room layout must not overlap each other.
+    const auto room = compute_debug_panel_layout(640, 480, DebugPanelMode::Room, 4);
+    for (size_t i = 0; i < room.buttons.size(); ++i) {
+        for (size_t j = i + 1; j < room.buttons.size(); ++j) {
+            const auto& a = room.buttons[i];
+            const auto& b = room.buttons[j];
+            const bool apart = a.x + a.w <= b.x || b.x + b.w <= a.x || a.y + a.h <= b.y || b.y + b.h <= a.y;
+            if (!apart) {
+                fail("DebugPanel buttons overlap: " + a.text + " / " + b.text);
+            }
+        }
+    }
+
+    // Long shop text shrinks to fit one line instead of running off the screen.
+    const auto shop = compute_debug_panel_layout(640, 480, DebugPanelMode::Shop, 1);
+    const float fit = debug_panel_fit_scale(shop, 80, 640);
+    if (fit * BitmapFont::kDefaultCellSize * 0.75f * 80.0f > 640.0f) {
+        fail("DebugPanel shop text does not fit the viewport");
+    }
+
+    std::printf("[ok] Debug panel: touch labels cover all 8 developer keys (room), shop and ending\n");
+}
+
 } // namespace
 
 int main(int argc, char* argv[]) {
@@ -583,6 +647,7 @@ int main(int argc, char* argv[]) {
     test_camera_and_raycast_unit();
     test_font_and_ui_unit();
     test_window_mode_config_menu_input_unit();
+    test_debug_panel_unit();
 
     if (!data_dir.empty()) {
         if (fs::exists(data_dir)) {
