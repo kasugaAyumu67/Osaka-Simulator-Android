@@ -122,6 +122,23 @@ Alternativa via ADB, sem o seletor:
 adb push "Osaka Simulator FINAL" /sdcard/Android/data/com.osakasimulator.recomp/files/
 ```
 
+### Atualizações do APK (sem desinstalar)
+Uma nova versão instala por cima da anterior, sem apagar o app, desde que:
+- seja assinada com a **mesma chave** de release (o Android recusa a atualização se a assinatura mudar);
+- tenha um `versionCode` maior (o workflow usa o número da execução do GitHub Actions).
+
+Configuração única do repositório (**Settings → Secrets and variables → Actions**):
+
+```bash
+keytool -genkeypair -v -keystore osaka-release.jks -alias osaka \
+  -keyalg RSA -keysize 2048 -validity 10000
+base64 -w0 osaka-release.jks > keystore.b64
+```
+
+Crie os secrets `ANDROID_KEYSTORE_BASE64` (conteúdo de `keystore.b64`), `ANDROID_KEYSTORE_PASSWORD`, `ANDROID_KEY_ALIAS` (`osaka`) e `ANDROID_KEY_PASSWORD`. Guarde o `.jks` e as senhas em local seguro: se a chave se perder, nenhuma versão futura consegue atualizar as instalações existentes, e os usuários precisam desinstalar e reinstalar. Sem o secret, o workflow falha de propósito, para não gerar um APK que não atualiza.
+
+Os dados do jogo ficam em `Android/data/...`. Atualizar o app preserva esses arquivos e o progresso. Desinstalar apaga tudo.
+
 ### Controles por toque
 - **Toque** = clique esquerdo (comprar na `TSU_HANTV`, interagir com a UI 3D).
 - **Arrastar** = orbitar a câmera manual.

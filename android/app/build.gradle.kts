@@ -2,6 +2,11 @@ plugins {
     id("com.android.application")
 }
 
+// Updates only install over an existing app when the APK has the same signature and a higher
+// versionCode. CI injects both through environment variables; a local build falls back to the
+// debug key and versionCode 1.
+val releaseKeystorePath: String? = System.getenv("OSAKA_KEYSTORE_PATH")
+
 android {
     namespace = "com.osakasimulator.recomp"
     compileSdk = 34
@@ -11,8 +16,8 @@ android {
         applicationId = "com.osakasimulator.recomp"
         minSdk = 26
         targetSdk = 34
-        versionCode = 1
-        versionName = "1.0.0"
+        versionCode = System.getenv("OSAKA_VERSION_CODE")?.toIntOrNull() ?: 1
+        versionName = System.getenv("OSAKA_VERSION_NAME") ?: "1.0.0"
         ndk {
             abiFilters += listOf("arm64-v8a", "x86_64")
         }
@@ -35,12 +40,23 @@ android {
         }
     }
 
+    signingConfigs {
+        if (releaseKeystorePath != null) {
+            create("release") {
+                storeFile = file(releaseKeystorePath)
+                storePassword = System.getenv("OSAKA_KEYSTORE_PASSWORD") ?: ""
+                keyAlias = System.getenv("OSAKA_KEY_ALIAS") ?: ""
+                keyPassword = System.getenv("OSAKA_KEY_PASSWORD") ?: ""
+            }
+        }
+    }
+
     buildTypes {
         release {
             isMinifyEnabled = false
-            // CI-built APKs are signed with the debug key so they install directly.
-            // Replace with a real release keystore before publishing to a store.
-            signingConfig = signingConfigs.getByName("debug")
+            // The persistent release keystore is required for in-place updates. Without it
+            // (local builds only) the debug key is used.
+            signingConfig = signingConfigs.findByName("release") ?: signingConfigs.getByName("debug")
         }
     }
 
