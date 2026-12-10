@@ -140,13 +140,21 @@ Crie os secrets `ANDROID_KEYSTORE_BASE64` (conteúdo de `keystore.b64`), `ANDROI
 Os dados do jogo ficam em `Android/data/...`. Atualizar o app preserva esses arquivos e o progresso. Desinstalar apaga tudo.
 
 ### Controles por toque
-- **Toque** = clique esquerdo (comprar na `TSU_HANTV`, interagir com a UI 3D).
-- **Arrastar** = orbitar a câmera manual.
-- **Dois dedos (toque)** = abre o `CONFIGMENU` (equivale ao botão direito).
-- **Botão Voltar** = `ESC` (fecha o menu ou sai salvando o progresso).
+Cada ação do mouse no PC tem um equivalente no celular:
+
+| Ação no PC | No celular | Uso |
+| --- | --- | --- |
+| Clique esquerdo | **Toque** com um dedo | Comprar na `TSU_HANTV`, interagir com a UI 3D, confirmar diálogos |
+| Segurar e arrastar (esquerdo) | **Arrastar** com um dedo | Orbitar a câmera manual |
+| Roda do mouse | **Pinça** (afastar ou aproximar dois dedos) | Zoom da câmera manual |
+| Clique direito | **Segurar** um dedo parado (~0,45 s) ou **tocar com dois dedos** | Cancelar diálogos (Sair / Inicializar), abrir ou fechar o `CONFIGMENU` |
+| Tecla `M` | — | Continua disponível só no PC |
+| `ESC` | **Botão Voltar** | Fecha o menu ou sai salvando o progresso |
+
+Os gestos de dois dedos não disparam clique direito ao pousar o segundo dedo, só ao soltar os dois sem mover, então a pinça não abre o menu por engano.
 
 ### Proporção de tela
-O Android sempre roda em tela cheia. A perspectiva usa a proporção real do drawable, então telas ultrawide mostram mais cena nas laterais sem esticar a imagem. Clipper (janela redonda), presets `1/2/3` e `F11` não se aplicam no celular.
+O Android sempre roda em tela cheia. A perspectiva usa a proporção real do drawable, então telas ultrawide mostram mais cena nas laterais sem esticar a imagem. A janela usa o modo de recorte de tela `shortEdges` (`OsakaGameTheme`), assim a imagem ocupa também a área da câmera frontal ou da muesca, sem faixa preta lateral. Clipper (janela redonda), presets `1/2/3` e `F11` não se aplicam no celular.
 
 ### Compilação local (opcional)
 Requer Android SDK, NDK `26.1.10909125`, CMake `3.22.1`, JDK 17 e as fontes do SDL2 `release-2.30.0` em `android/third_party/SDL`:
