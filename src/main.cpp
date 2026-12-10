@@ -28,7 +28,9 @@
 #include "ui/config_menu.h"
 #include "ui/screen_saver.h"
 
+#include <algorithm>
 #include <cstdio>
+#include <string_view>
 #include <cstdlib>
 #include <cstring>
 #include <filesystem>
@@ -608,6 +610,29 @@ int main(int argc, char* argv[]) {
                                                       mx,
                                                       my);
 
+        // Small corner button (bottom-right, "[DBG]") that toggles the debug HUD, same as F3.
+        // It only reacts when no modal UI is open, and its tap area is padded for fingers.
+        const std::string_view dbg_label = "[DBG]";
+        const float dbg_k = std::max(1.0f, static_cast<float>(draw_h) / 540.0f);
+        const float dbg_scale = 0.75f * dbg_k;
+        const float dbg_margin = 8.0f * dbg_k;
+        bool debug_button_hit = false;
+        if (font.is_loaded() && !session.ending().is_active() && !config_menu.is_open() &&
+            !session.shop().is_active()) {
+            const auto dbg_m = font.measure(dbg_label, dbg_scale);
+            const float pad = 20.0f * dbg_k;
+            const float bx0 = static_cast<float>(draw_w) - dbg_margin - dbg_m.width - pad;
+            const float by0 = static_cast<float>(draw_h) - dbg_margin - dbg_m.height - pad;
+            const float bx1 = static_cast<float>(draw_w) - dbg_margin + pad;
+            const float by1 = static_cast<float>(draw_h) - dbg_margin + pad;
+            const bool over = mx >= bx0 && mx <= bx1 && my >= by0 && my <= by1;
+            if (over && input.mouse_pressed(osaka::platform::MouseButton::Left)) {
+                debug_mode = !debug_mode;
+                screen_saver.notify_activity();
+                debug_button_hit = true;
+            }
+        }
+
         // Modal input priority matching App_System_HitTestCursor (VA 0x00459BF0)
         // and App_System_FrameTick (VA 0x00459880):
         // 1. ConfigMenu (freezes simulation dt=0 while open)
@@ -691,7 +716,7 @@ int main(int argc, char* argv[]) {
             } else {
                 // Matches App_System_HitTestCursor (VA 0x00459BF0) hit==2 -> CameraManual_Update
                 // (VA 0x0040CBC0): left-click inside the room orbits Manual Camera only.
-                if (camera.mode() == osaka::engine::CameraMode::Manual) {
+                if (!debug_button_hit && camera.mode() == osaka::engine::CameraMode::Manual) {
                     const float drag_dx = input.mouse_down(osaka::platform::MouseButton::Left)
                                               ? static_cast<float>(input.mouse_dx())
                                               : 0.0f;
@@ -870,6 +895,17 @@ int main(int argc, char* argv[]) {
                               outfit ? outfit->id : "none");
                 font.draw_text(gl, hud, 12.0f, 12.0f, 0.75f, draw_w, draw_h, white);
             }
+        }
+
+        // Corner [DBG] button: yellow when the debug HUD is on, dim white when off.
+        if (font.is_loaded() && !session.ending().is_active() && !config_menu.is_open()) {
+            const float dbg_on[4] = {1.0f, 0.95f, 0.45f, 1.0f};
+            const float dbg_off[4] = {1.0f, 1.0f, 1.0f, 0.55f};
+            const auto dbg_m = font.measure(dbg_label, dbg_scale);
+            font.draw_text(gl, dbg_label,
+                           static_cast<float>(draw_w) - dbg_margin - dbg_m.width,
+                           static_cast<float>(draw_h) - dbg_margin - dbg_m.height,
+                           dbg_scale, draw_w, draw_h, debug_mode ? dbg_on : dbg_off);
         }
 
         window.swap_buffers();
