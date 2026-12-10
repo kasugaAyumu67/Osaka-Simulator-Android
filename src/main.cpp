@@ -589,6 +589,8 @@ int main(int argc, char* argv[]) {
         int draw_w = 1;
         int draw_h = 1;
         window.drawable_size(draw_w, draw_h);
+        // Pinch-to-zoom needs the surface size to turn normalized finger positions into pixels.
+        input.set_surface_size(draw_w, draw_h);
         const float aspect = static_cast<float>(draw_w) / static_cast<float>(draw_h);
         // SDL reports mouse in window points; picking/viewport use drawable pixels.
         // Re-query every frame so hitboxes follow window.reconfigure(...) resizes.
