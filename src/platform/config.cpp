@@ -52,6 +52,7 @@ AppConfig AppConfig::defaults(int32_t screen_w, int32_t screen_h, bool default_c
     cfg.camera_mode = 1;
     cfg.hirahira_mode = 1;
     cfg.clear_mode = 0;
+    cfg.free_view_mode = 0;
     return cfg;
 }
 
@@ -64,7 +65,8 @@ bool AppConfig::is_valid() const {
            (sound_mode >= 0 && sound_mode <= 1) &&
            (camera_mode >= 0 && camera_mode <= 1) &&
            (hirahira_mode >= 0 && hirahira_mode <= 1) &&
-           (clear_mode >= 0 && clear_mode <= 1);
+           (clear_mode >= 0 && clear_mode <= 1) &&
+           (free_view_mode >= 0 && free_view_mode <= 1);
 }
 
 int32_t AppConfig::window_width() const {
@@ -115,7 +117,7 @@ bool parse_cfg_bytes(std::span<const uint8_t> bytes,
                      AppConfig& out_cfg,
                      std::string* error_out) {
     AppConfig parsed{};
-    int32_t* const fields[11] = {
+    int32_t* const fields[12] = {
         &parsed.shader_mode,
         &parsed.window_config,
         &parsed.window_mode,
@@ -127,11 +129,12 @@ bool parse_cfg_bytes(std::span<const uint8_t> bytes,
         &parsed.camera_mode,
         &parsed.hirahira_mode,
         &parsed.clear_mode,
+        &parsed.free_view_mode, // optional 12th parameter (absent in original files)
     };
 
     size_t field_idx = 0;
     size_t pos = 0;
-    while (pos < bytes.size() && field_idx < 11u) {
+    while (pos < bytes.size() && field_idx < 12u) {
         size_t line_end = pos;
         while (line_end < bytes.size() && bytes[line_end] != '\n') {
             ++line_end;
@@ -166,7 +169,7 @@ bool parse_cfg_bytes(std::span<const uint8_t> bytes,
         pos = (line_end < bytes.size()) ? (line_end + 1u) : bytes.size();
     }
 
-    if (field_idx != 11u) {
+    if (field_idx != 11u && field_idx != 12u) {
         if (error_out) {
             *error_out = "Incomplete tsu_han.cfg: parsed " + std::to_string(field_idx) +
                          " of 11 parameters";
@@ -236,6 +239,11 @@ std::vector<uint8_t> serialize_cfg_bytes(const AppConfig& cfg) {
 
     append_str(out, "// ClearMode(0:Not clear data 1:Clear data)\r\n");
     append_int_crlf(out, cfg.clear_mode);
+
+    if (cfg.free_view_mode != 0) {
+        append_str(out, "// FreeViewMode(0:Off 1:On)\r\n");
+        append_int_crlf(out, cfg.free_view_mode);
+    }
 
     return out;
 }

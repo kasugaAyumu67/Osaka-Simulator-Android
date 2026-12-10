@@ -36,6 +36,9 @@ struct AppConfig {
     int32_t camera_mode = 1;   // 0..1 (0: Manual, 1: Auto)
     int32_t hirahira_mode = 1; // 0..1 (Cloth dynamics enabled)
     int32_t clear_mode = 0;    // 0..1 (1: Reset tsu_han.dat)
+    // Android/recomp extension (not in the original tsu_han.cfg). Stored as an optional
+    // 12th parameter line, written only when enabled, so original files round-trip unchanged.
+    int32_t free_view_mode = 0; // 0..1 (Free view camera: drag orbits, wheel zooms)
 
     // Matches Config_SetDefaults (VA 0x0045A130).
     static AppConfig defaults(int32_t screen_w = 1024,
@@ -53,6 +56,7 @@ struct AppConfig {
     bool is_fullscreen() const { return window_mode == static_cast<int32_t>(WindowMode::Fullscreen); }
     bool is_topmost() const { return topmost_mode != 0; }
     bool is_position_fixed() const { return fix_mode != 0; }
+    bool is_free_view() const { return free_view_mode != 0; }
 
     bool operator==(const AppConfig& other) const = default;
 };
