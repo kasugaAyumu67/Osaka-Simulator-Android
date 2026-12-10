@@ -179,7 +179,8 @@ private:
 } // namespace
 
 bool build_english_config_texture(const osaka::render::RgbaImage& src_jp_config,
-                                  osaka::render::RgbaImage& out_en_config) {
+                                  osaka::render::RgbaImage& out_en_config,
+                                  bool free_view_on) {
     if (src_jp_config.width != 512u || src_jp_config.height != 512u ||
         src_jp_config.pixels.size() != 512u * 512u * 4u) {
         return false;
@@ -240,13 +241,21 @@ bool build_english_config_texture(const osaka::render::RgbaImage& src_jp_config,
     c.draw_circle(231, 94, 8, kSlotFill, kSlotBorder);
     c.draw_text(18, 110, "CLIP / WIN / FULL", 1, kTextMuted);
 
-    // Left lower card: clean controls reference.
+    // Left lower card: FREE VIEW pill (click target, see kFreeViewPill* in config_menu_en.h)
+    // followed by a short controls reference.
     c.draw_rounded_box(10, 134, 246, 218, 8, kHintBg, kHintBorder, 1);
-    c.draw_text(20, 142, "CONTROLS", 1, kTextDark);
-    c.draw_text(20, 156, "L-CLICK : BUY TV / CAM", 1, kTextMuted);
-    c.draw_text(20, 170, "R-CLICK : CONFIG MENU", 1, kTextMuted);
-    c.draw_text(20, 184, "1/2/3   : WINDOW SIZE", 1, kTextMuted);
-    c.draw_text(20, 198, "F11 FULLSCREEN  F3 DEBUG", 1, kTextMuted);
+    if (free_view_on) {
+        c.draw_rounded_box(20, 138, 238, 156, 9, kBtnHover, kBtnHoverBorder, 2);
+        c.draw_text_centered(20, 138, 238, 156, "FREE VIEW: ON", 2, kTextDark);
+    } else {
+        c.draw_rounded_box(20, 138, 238, 156, 9, kBtnNorm, kBtnNormBorder, 2);
+        c.draw_text_centered(20, 138, 238, 156, "FREE VIEW: OFF", 2, kTextMuted);
+    }
+    c.draw_text(20, 163, "CONTROLS", 1, kTextDark);
+    c.draw_text(20, 175, "L-CLICK : BUY TV / CAM", 1, kTextMuted);
+    c.draw_text(20, 186, "R-CLICK : CONFIG MENU", 1, kTextMuted);
+    c.draw_text(20, 197, "1/2/3   : WINDOW SIZE", 1, kTextMuted);
+    c.draw_text(20, 208, "F11 FULL  F3 DEBUG  DRAG: ORBIT", 1, kTextMuted);
 
     // Right column: 5 binary toggles (stars at OFF x~331, ON x~354).
     c.draw_text(320, 36, "OFF ON", 1, kTextMuted);

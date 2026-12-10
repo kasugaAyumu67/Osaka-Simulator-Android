@@ -116,10 +116,13 @@ public:
     const UiRect& camera_toggle_rect(int idx) const { return camera_rects_[idx & 1]; }
     const UiRect& hirahira_toggle_rect(int idx) const { return hirahira_rects_[idx & 1]; }
     const UiRect& sound_toggle_rect(int idx) const { return sound_rects_[idx & 1]; }
+    const UiRect& free_view_rect() const { return free_view_rect_; }
 
 private:
     void extract_node_hitboxes();
     void sync_menu_nodes(const osaka::platform::AppConfig& cfg, float hover_ux, float hover_uy);
+    // Picks the FREE VIEW atlas variant that matches cfg (English menu only).
+    void select_atlas_variant(const osaka::platform::AppConfig& cfg);
     void draw_number_string(const osaka::gl::Functions& gl,
                             osaka::render::HgRenderer& renderer,
                             const osaka::render::Mat4& ui_vp,
@@ -133,6 +136,7 @@ private:
     osaka::render::HgGpuModel gpu_;
     UiLanguage language_ = UiLanguage::English;
     bool open_ = false;
+    bool has_en_atlas_ = false; // true once config_en_off / config_en_on are registered
     ConfirmDialog dialog_ = ConfirmDialog::None;
     int32_t display_money_ = 0;
     float collection_percent_ = 0.0f;
@@ -144,6 +148,8 @@ private:
     UiRect fix_rects_[2]{};
     UiRect topmost_rects_[2]{};
     UiRect camera_rects_[2]{};
+    // FREE VIEW pill: painted in the English atlas, so it has no 3D star node to read from.
+    UiRect free_view_rect_{kFreeViewPillX0, kFreeViewPillY0, kFreeViewPillX1, kFreeViewPillY1};
     UiRect hirahira_rects_[2]{};
     UiRect sound_rects_[2]{};
     UiRect exit_rect_{};

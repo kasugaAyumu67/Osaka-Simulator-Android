@@ -111,18 +111,25 @@ void ConfigMenuController::upload_gpu(
         gpu_.upload(gl, scene_);
     }
 
+    has_en_atlas_ = false;
     if (language_ == UiLanguage::English && renderer != nullptr && texture_archives != nullptr) {
         const std::string key = osaka::assets::normalize_key("config.tga");
         for (const auto& arch : *texture_archives) {
             const auto bytes = arch.find(key);
             if (!bytes.empty()) {
                 osaka::render::RgbaImage jp_img;
-                osaka::render::RgbaImage en_img;
+                osaka::render::RgbaImage en_off;
+                osaka::render::RgbaImage en_on;
                 if (osaka::render::decode_tga(bytes, jp_img, nullptr) &&
-                    build_english_config_texture(jp_img, en_img)) {
+                    build_english_config_texture(jp_img, en_off, false) &&
+                    build_english_config_texture(jp_img, en_on, true)) {
+                    // Both FREE VIEW states are registered once; draw() picks one per frame.
                     renderer->register_rgba_texture(
-                        gl, "config_en", en_img.width, en_img.height, en_img.pixels.data(), true);
-                    gpu_.set_texture_override("config", "config_en");
+                        gl, "config_en_off", en_off.width, en_off.height, en_off.pixels.data(), true);
+                    renderer->register_rgba_texture(
+                        gl, "config_en_on", en_on.width, en_on.height, en_on.pixels.data(), true);
+                    gpu_.set_texture_override("config", "config_en_off");
+                    has_en_atlas_ = true;
                 }
                 break;
             }
@@ -310,6 +317,12 @@ ConfigMenuAction ConfigMenuController::handle_click(float screen_x,
         }
     }
 
+    if (free_view_rect_.contains(ux, uy)) {
+        cfg.free_view_mode = cfg.free_view_mode ? 0 : 1;
+        play_sfx("kettei");
+        return ConfigMenuAction::ConfigChanged;
+    }
+
     if (exit_rect_.contains(ux, uy)) {
         dialog_ = ConfirmDialog::ExitConfirm;
         play_sfx("kettei");
@@ -472,6 +485,7 @@ void ConfigMenuController::draw(const osaka::gl::Functions& gl,
     screen_to_ui(mouse_x, mouse_y, viewport_w, viewport_h, hover_ux, hover_uy);
 
     sync_menu_nodes(cfg, hover_ux, hover_uy);
+    select_atlas_variant(cfg);
 
     const auto menu_root_mat = compute_root_matrix(viewport_w, viewport_h);
     const auto ui_vp = compute_ui_view_proj(viewport_w, viewport_h);
@@ -495,6 +509,13 @@ void ConfigMenuController::draw(const osaka::gl::Functions& gl,
         std::snprintf(pct_buf, sizeof(pct_buf), "%.2f", collection_percent_);
         draw_number_string(gl, renderer, ui_vp, ui_light, menu_root_mat, pct_buf, 80.0f, 95.0f);
     }
+}
+
+void ConfigMenuController::select_atlas_variant(const osaka::platform::AppConfig& cfg) {
+    if (!has_en_atlas_) {
+        return;
+    }
+    gpu_.set_texture_override("config", cfg.is_free_view() ? "config_en_on" : "config_en_off");
 }
 
 void ConfigMenuController::set_status(int32_t money, float collection_ratio) {
