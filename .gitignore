@@ -1,0 +1,21 @@
+# Arquivos originais do jogo (NUNCA subir para o GitHub)
+Osaka Simulator FINAL/
+
+# Projetos de engenharia reversa (podem conter cópias do binário)
+analysis/
+*.gpr
+*.rep/
+*.idb
+*.i64
+*.exe
+*.dll
+
+# Diretórios de build
+build/
+out/
+
+# Android build outputs
+android/.gradle/
+android/app/build/
+android/third_party/
+android/local.properties
