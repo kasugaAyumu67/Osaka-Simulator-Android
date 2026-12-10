@@ -1,8 +1,20 @@
 #include "platform/input.h"
 
+#include <SDL_mouse.h>
+#include <SDL_timer.h>
+#include <SDL_touch.h>
+
+#include <cmath>
+
 namespace osaka::platform {
 
 namespace {
+
+// Tuning, in phone pixels / milliseconds.
+constexpr uint32_t kLongPressMs = 450;     // hold still this long = right click
+constexpr uint32_t kTwoFingerTapMs = 350;  // two fingers lifted this fast, unmoved = right click
+constexpr float kTapSlopPx = 14.0f;        // drift allowed before a touch counts as a drag/pinch
+constexpr float kPinchPxPerNotch = 50.0f;  // finger spread that equals one mouse-wheel notch
 
 int map_sdl_mouse_button(uint8_t sdl_btn) {
     switch (sdl_btn) {
@@ -22,6 +34,15 @@ int map_sdl_mouse_button(uint8_t sdl_btn) {
 void InputState::begin_frame() {
     keys_prev_ = keys_curr_;
     mouse_prev_ = mouse_curr_;
+
+    // Long press = right click. Fires while the finger is still down, so it does not
+    // wait for the release. Only for a single, unmoved finger (a drag is camera orbit).
+    if (active_fingers_ == 1 && !long_press_fired_ && !gesture_moved_ && !touch_suppress_ &&
+        SDL_GetTicks() - gesture_start_ms_ >= kLongPressMs) {
+        long_press_fired_ = true;
+        right_pulse_state_ = 1u;
+    }
+
     if (right_pulse_state_ == 1u) {
         mouse_curr_[static_cast<size_t>(MouseButton::Right)] = 1u;
         right_pulse_state_ = 2u;
@@ -33,6 +54,137 @@ void InputState::begin_frame() {
     mouse_dy_ = 0;
     wheel_y_ = 0;
     quit_requested_ = false;
+}
+
+void InputState::set_surface_size(int32_t w, int32_t h) {
+    surface_w_ = (w > 0) ? w : 1;
+    surface_h_ = (h > 0) ? h : 1;
+}
+
+InputState::TouchPoint* InputState::find_touch(int64_t id) {
+    for (auto& t : touches_) {
+        if (t.used && t.id == id) {
+            return &t;
+        }
+    }
+    return nullptr;
+}
+
+InputState::TouchPoint* InputState::alloc_touch(int64_t id) {
+    for (auto& t : touches_) {
+        if (!t.used) {
+            t = TouchPoint{};
+            t.id = id;
+            t.used = true;
+            return &t;
+        }
+    }
+    return nullptr;
+}
+
+float InputState::pinch_distance_px() const {
+    // Distance between the first two fingers that are down, in phone pixels.
+    const TouchPoint* a = nullptr;
+    const TouchPoint* b = nullptr;
+    for (const auto& t : touches_) {
+        if (!t.used) {
+            continue;
+        }
+        if (a == nullptr) {
+            a = &t;
+        } else {
+            b = &t;
+            break;
+        }
+    }
+    if (a == nullptr || b == nullptr) {
+        return 0.0f;
+    }
+    const float dx = (a->x - b->x) * static_cast<float>(surface_w_);
+    const float dy = (a->y - b->y) * static_cast<float>(surface_h_);
+    return std::sqrt(dx * dx + dy * dy);
+}
+
+void InputState::handle_touch_down(const SDL_Event& ev) {
+    TouchPoint* t = alloc_touch(static_cast<int64_t>(ev.tfinger.fingerId));
+    if (t != nullptr) {
+        t->x = ev.tfinger.x;
+        t->y = ev.tfinger.y;
+        t->start_x = t->x;
+        t->start_y = t->y;
+    }
+
+    ++active_fingers_;
+    if (active_fingers_ == 1) {
+        // A new gesture starts with the first finger.
+        gesture_start_ms_ = SDL_GetTicks();
+        gesture_moved_ = false;
+        long_press_fired_ = false;
+        max_fingers_ = 1;
+        pinch_accum_ = 0.0f;
+        pinch_ref_valid_ = false;
+    } else if (active_fingers_ >= 2) {
+        if (active_fingers_ > max_fingers_) {
+            max_fingers_ = active_fingers_;
+        }
+        if (!touch_suppress_) {
+            // The first finger was already emulated as a left click/drag. Release it, and
+            // ignore SDL's touch->mouse events until every finger is up, so the pinch never
+            // orbits the camera or presses a dialog button.
+            touch_suppress_ = true;
+            mouse_curr_[static_cast<size_t>(MouseButton::Left)] = 0u;
+        }
+        pinch_last_px_ = pinch_distance_px();
+        pinch_start_px_ = pinch_last_px_;
+        pinch_ref_valid_ = true;
+    }
+}
+
+void InputState::handle_touch_up(const SDL_Event& ev) {
+    if (TouchPoint* t = find_touch(static_cast<int64_t>(ev.tfinger.fingerId))) {
+        t->used = false;
+    }
+    if (active_fingers_ > 0) {
+        --active_fingers_;
+    }
+    if (active_fingers_ == 0) {
+        // Two-finger tap (both fingers lifted quickly, no pinch) = right click.
+        const uint32_t duration = SDL_GetTicks() - gesture_start_ms_;
+        if (max_fingers_ == 2 && !gesture_moved_ && duration < kTwoFingerTapMs) {
+            right_pulse_state_ = 1u;
+        }
+        touch_suppress_ = false;
+        pinch_ref_valid_ = false;
+    }
+}
+
+void InputState::handle_touch_motion(const SDL_Event& ev) {
+    TouchPoint* t = find_touch(static_cast<int64_t>(ev.tfinger.fingerId));
+    if (t != nullptr) {
+        t->x = ev.tfinger.x;
+        t->y = ev.tfinger.y;
+        const float dx = (t->x - t->start_x) * static_cast<float>(surface_w_);
+        const float dy = (t->y - t->start_y) * static_cast<float>(surface_h_);
+        if (std::sqrt(dx * dx + dy * dy) > kTapSlopPx) {
+            gesture_moved_ = true;
+        }
+    }
+
+    if (active_fingers_ >= 2 && pinch_ref_valid_) {
+        const float now_px = pinch_distance_px();
+        const float delta = now_px - pinch_last_px_;
+        pinch_last_px_ = now_px;
+        if (std::fabs(now_px - pinch_start_px_) > kTapSlopPx) {
+            gesture_moved_ = true;
+        }
+        // Spreading the fingers apart zooms in, like rolling the wheel forward.
+        pinch_accum_ += delta / kPinchPxPerNotch;
+        const auto whole = static_cast<int32_t>(pinch_accum_);
+        if (whole != 0) {
+            wheel_y_ += whole;
+            pinch_accum_ -= static_cast<float>(whole);
+        }
+    }
 }
 
 void InputState::handle_event(const SDL_Event& ev) {
@@ -53,39 +205,35 @@ void InputState::handle_event(const SDL_Event& ev) {
         break;
     }
     case SDL_FINGERDOWN:
-        // SDL emulates the first finger as the left mouse button (tap = click, drag = orbit).
-        // A second finger going down while the first is still touching opens CONFIGMENU.
-        ++active_fingers_;
-        if (active_fingers_ == 2) {
-            right_pulse_state_ = 1u;
-        }
+        handle_touch_down(ev);
         break;
     case SDL_FINGERUP:
-        if (active_fingers_ > 0) {
-            --active_fingers_;
-        }
+        handle_touch_up(ev);
         break;
-    case SDL_MOUSEMOTION:
+    case SDL_FINGERMOTION:
+        handle_touch_motion(ev);
+        break;
+    case SDL_MOUSEMOTION: {
         mouse_x_ = ev.motion.x;
         mouse_y_ = ev.motion.y;
+        // Touch-emulated motion would orbit the camera during a pinch: drop it.
+        if (touch_suppress_ && ev.motion.which == SDL_TOUCH_MOUSEID) {
+            break;
+        }
         mouse_dx_ += ev.motion.xrel;
         mouse_dy_ += ev.motion.yrel;
         break;
-    case SDL_MOUSEBUTTONDOWN: {
-        mouse_x_ = ev.button.x;
-        mouse_y_ = ev.button.y;
-        const int idx = map_sdl_mouse_button(ev.button.button);
-        if (idx >= 0) {
-            mouse_curr_[static_cast<size_t>(idx)] = 1u;
-        }
-        break;
     }
+    case SDL_MOUSEBUTTONDOWN:
     case SDL_MOUSEBUTTONUP: {
         mouse_x_ = ev.button.x;
         mouse_y_ = ev.button.y;
+        if (touch_suppress_ && ev.button.which == SDL_TOUCH_MOUSEID) {
+            break;
+        }
         const int idx = map_sdl_mouse_button(ev.button.button);
         if (idx >= 0) {
-            mouse_curr_[static_cast<size_t>(idx)] = 0u;
+            mouse_curr_[static_cast<size_t>(idx)] = (ev.type == SDL_MOUSEBUTTONDOWN) ? 1u : 0u;
         }
         break;
     }
@@ -144,6 +292,15 @@ void InputState::clear_all() {
     mouse_dy_ = 0;
     wheel_y_ = 0;
     quit_requested_ = false;
+    touches_.fill(TouchPoint{});
+    active_fingers_ = 0;
+    max_fingers_ = 0;
+    touch_suppress_ = false;
+    gesture_moved_ = false;
+    long_press_fired_ = false;
+    pinch_accum_ = 0.0f;
+    pinch_ref_valid_ = false;
+    right_pulse_state_ = 0u;
 }
 
 SDL_Scancode InputState::dik_to_sdl_scancode(uint8_t dik) {
