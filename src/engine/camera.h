@@ -53,6 +53,12 @@ public:
     void set_mode(CameraMode mode) { mode_ = mode; }
     CameraMode mode() const { return mode_; }
 
+    // Free view (config option): the camera orbits its target freely (drag = rotate,
+    // wheel/pinch = dolly) without the room limiter and without auto-tracking Osaka.
+    // Enabling it keeps the current eye position, so the picture does not jump.
+    void set_free_view(bool enabled);
+    bool free_view() const { return free_view_; }
+
     void set_target(osaka::render::Vec3 target);
     void set_zoom(float zoom);
 
@@ -78,6 +84,21 @@ private:
     CameraMode mode_ = CameraMode::Auto;
     osaka::render::Vec3 target_{0.0f, 80.0f, 0.0f};
     float zoom_ = 1200.0f;
+
+    // Free view tuning: radians per pixel of drag, dolly per wheel notch, and limits.
+    static constexpr float kOrbitYawPerPx = 0.009f;
+    static constexpr float kOrbitElevPerPx = 0.007f;
+    static constexpr float kOrbitDollyPerNotch = 0.12f;
+    static constexpr float kOrbitMinRadius = 150.0f;
+    static constexpr float kOrbitMaxRadius = 6000.0f;
+    static constexpr float kOrbitMinElev = -0.25f; // slightly below the target
+    static constexpr float kOrbitMaxElev = 1.40f;  // almost straight down
+
+    // Free view orbit state (only used while free_view_ is true).
+    bool free_view_ = false;
+    float orbit_yaw_ = 0.0f;    // radians around +Y
+    float orbit_elev_ = 0.0f;   // radians above the horizon
+    float orbit_radius_ = 1300.0f;
 };
 
 } // namespace osaka::engine

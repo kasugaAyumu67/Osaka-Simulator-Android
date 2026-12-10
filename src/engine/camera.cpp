@@ -54,7 +54,39 @@ void RoomCamera::set_zoom(float zoom) {
     limiter_.clamp_zoom(zoom_);
 }
 
+void RoomCamera::set_free_view(bool enabled) {
+    if (enabled && !free_view_) {
+        // Derive the orbit from the current eye so switching on does not jump the view.
+        const auto eye = eye_position();
+        const float vx = eye.x - target_.x;
+        const float vy = eye.y - target_.y;
+        const float vz = eye.z - target_.z;
+        const float radius = std::sqrt(vx * vx + vy * vy + vz * vz);
+        orbit_radius_ = std::clamp(radius, kOrbitMinRadius, kOrbitMaxRadius);
+        orbit_yaw_ = std::atan2(vz, vx);
+        orbit_elev_ = (radius > 1e-4f) ? std::asin(std::clamp(vy / radius, -1.0f, 1.0f)) : 0.3f;
+        orbit_elev_ = std::clamp(orbit_elev_, kOrbitMinElev, kOrbitMaxElev);
+    }
+    free_view_ = enabled;
+}
+
 void RoomCamera::apply_manual_input(float drag_dx, float drag_dy, float wheel_delta) {
+    if (free_view_) {
+        // Free view: drag swings the eye around the target, wheel/pinch dollies in and out.
+        if (drag_dx != 0.0f || drag_dy != 0.0f) {
+            orbit_yaw_ -= drag_dx * kOrbitYawPerPx;
+            orbit_elev_ = std::clamp(orbit_elev_ + drag_dy * kOrbitElevPerPx,
+                                     kOrbitMinElev,
+                                     kOrbitMaxElev);
+        }
+        if (wheel_delta != 0.0f) {
+            orbit_radius_ = std::clamp(orbit_radius_ * std::exp(-wheel_delta * kOrbitDollyPerNotch),
+                                       kOrbitMinRadius,
+                                       kOrbitMaxRadius);
+        }
+        return;
+    }
+
     if (mode_ != CameraMode::Manual) {
         return;
     }
@@ -83,7 +115,8 @@ void RoomCamera::apply_manual_input(float drag_dx, float drag_dy, float wheel_de
 void RoomCamera::update_auto(osaka::render::Vec3 desired_target,
                              float desired_zoom,
                              float dt_seconds) {
-    if (mode_ != CameraMode::Auto) {
+    // Free view never follows Osaka; the orbit stays where the person put it.
+    if (free_view_ || mode_ != CameraMode::Auto) {
         return;
     }
 
@@ -101,6 +134,12 @@ void RoomCamera::update_auto(osaka::render::Vec3 desired_target,
 }
 
 osaka::render::Vec3 RoomCamera::eye_position() const {
+    if (free_view_) {
+        const float cos_e = std::cos(orbit_elev_);
+        return {target_.x + orbit_radius_ * cos_e * std::cos(orbit_yaw_),
+                target_.y + orbit_radius_ * std::sin(orbit_elev_),
+                target_.z + orbit_radius_ * cos_e * std::sin(orbit_yaw_)};
+    }
     // Matches Camera_SetLookAtAndZoom (VA 0x00409D60).
     const float dx = target_.x - kFixedEyeX;
     const float dz = target_.z - kFixedEyeZ;
