@@ -91,6 +91,11 @@ bool load_hg_entry(const osaka::assets::BinArchive& arch,
 
 int main(int argc, char* argv[]) {
 #if defined(__ANDROID__)
+    // SDL picks the Activity orientation from its window shape at runtime and overrides the
+    // manifest. The game is a landscape-only layout, so ask for both landscape directions.
+    SDL_SetHint(SDL_HINT_ORIENTATIONS, "LandscapeLeft LandscapeRight");
+#endif
+#if defined(__ANDROID__)
     // Android has no command line. The original game folder is read from the app's external
     // files directory (Android/data/<package>/files/Osaka Simulator FINAL), see README.
     const char* android_ext = SDL_AndroidGetExternalStoragePath();
