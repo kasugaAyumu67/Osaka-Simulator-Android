@@ -11,6 +11,10 @@
 #include "platform/save_data.h"
 #include "platform/window.h"
 
+#include <SDL_timer.h>
+#include <SDL_touch.h>
+#include <SDL_events.h>
+
 #include <cmath>
 #include <cstdint>
 #include <cstdio>
@@ -162,6 +166,115 @@ void test_save_data_unit() {
     bin[0] = 1; // 0x00010001
     if (parse_dat_bytes(bin, out, &err)) {
         fail("parse_dat_bytes accepted version 0x00010001");
+    }
+}
+
+// Touch gestures (Android): one finger = left, long press / two-finger tap = right,
+// pinch = wheel, and nothing from touch-emulated mouse events while several fingers are down.
+void test_touch_gestures_unit() {
+    using namespace osaka::platform;
+
+    auto finger = [](uint32_t type, int64_t id, float x, float y) {
+        SDL_Event ev{};
+        ev.type = type;
+        ev.tfinger.fingerId = id;
+        ev.tfinger.x = x;
+        ev.tfinger.y = y;
+        return ev;
+    };
+    auto touch_mouse_motion = [](int32_t xrel) {
+        SDL_Event ev{};
+        ev.type = SDL_MOUSEMOTION;
+        ev.motion.which = SDL_TOUCH_MOUSEID;
+        ev.motion.xrel = xrel;
+        return ev;
+    };
+    auto touch_mouse_down = [](Uint8 button, bool down) {
+        SDL_Event ev{};
+        ev.type = down ? SDL_MOUSEBUTTONDOWN : SDL_MOUSEBUTTONUP;
+        ev.button.which = SDL_TOUCH_MOUSEID;
+        ev.button.button = button;
+        return ev;
+    };
+
+    // Surface 1000x1000 px so normalized coordinates map to easy pixel distances.
+    // 1) Single tap: left pressed on the touch-down frame.
+    {
+        InputState in;
+        in.set_surface_size(1000, 1000);
+        in.begin_frame();
+        in.handle_event(finger(SDL_FINGERDOWN, 1, 0.5f, 0.5f));
+        in.handle_event(touch_mouse_down(SDL_BUTTON_LEFT, true));
+        if (!in.mouse_pressed(MouseButton::Left)) fail("touch tap: left not pressed");
+        in.begin_frame();
+        in.handle_event(finger(SDL_FINGERUP, 1, 0.5f, 0.5f));
+        in.handle_event(touch_mouse_down(SDL_BUTTON_LEFT, false));
+        if (!in.mouse_released(MouseButton::Left)) fail("touch tap: left not released");
+        if (in.mouse_pressed(MouseButton::Right)) fail("single tap produced a right click");
+    }
+
+    // 2) Pinch spread 200 px -> 400 px = positive wheel (zoom in), no orbit drag, no right click.
+    {
+        InputState in;
+        in.set_surface_size(1000, 1000);
+        in.begin_frame();
+        in.handle_event(finger(SDL_FINGERDOWN, 1, 0.40f, 0.5f));
+        in.handle_event(touch_mouse_down(SDL_BUTTON_LEFT, true));
+        in.handle_event(finger(SDL_FINGERDOWN, 2, 0.60f, 0.5f)); // 200 px apart
+        in.begin_frame();
+        in.handle_event(finger(SDL_FINGERMOTION, 1, 0.30f, 0.5f));
+        in.handle_event(finger(SDL_FINGERMOTION, 2, 0.70f, 0.5f)); // 400 px apart
+        in.handle_event(touch_mouse_motion(25)); // emulated drag while pinching: must be ignored
+        if (in.wheel_y() <= 0) fail("pinch spread did not zoom in (wheel_y <= 0)");
+        if (in.mouse_dx() != 0) fail("pinch leaked touch-emulated motion into camera drag");
+        if (in.mouse_pressed(MouseButton::Right) || in.mouse_down(MouseButton::Left)) {
+            fail("pinch left a left button held or pressed right");
+        }
+    }
+
+    // 3) Two-finger tap (no movement, quick release) = right click.
+    {
+        InputState in;
+        in.set_surface_size(1000, 1000);
+        in.begin_frame();
+        in.handle_event(finger(SDL_FINGERDOWN, 1, 0.5f, 0.5f));
+        in.handle_event(finger(SDL_FINGERDOWN, 2, 0.6f, 0.5f));
+        in.handle_event(finger(SDL_FINGERUP, 1, 0.5f, 0.5f));
+        in.handle_event(finger(SDL_FINGERUP, 2, 0.6f, 0.5f));
+        in.begin_frame();
+        if (!in.mouse_pressed(MouseButton::Right)) fail("two-finger tap did not right-click");
+        in.begin_frame();
+        if (in.mouse_down(MouseButton::Right)) fail("right click did not release next frame");
+    }
+
+    // 4) Long press with one finger = right click while still held, once.
+    {
+        InputState in;
+        in.set_surface_size(1000, 1000);
+        in.begin_frame();
+        in.handle_event(finger(SDL_FINGERDOWN, 1, 0.5f, 0.5f));
+        in.handle_event(touch_mouse_down(SDL_BUTTON_LEFT, true));
+        SDL_Delay(500);
+        in.begin_frame(); // long press fires here
+        if (!in.mouse_pressed(MouseButton::Right)) fail("long press did not right-click");
+        in.begin_frame();
+        if (in.mouse_pressed(MouseButton::Right) || in.mouse_down(MouseButton::Right)) {
+            fail("long press right-click repeated");
+        }
+        in.handle_event(finger(SDL_FINGERUP, 1, 0.5f, 0.5f));
+    }
+
+    // 5) Dragging one finger past the slop is an orbit, never a long press.
+    {
+        InputState in;
+        in.set_surface_size(1000, 1000);
+        in.begin_frame();
+        in.handle_event(finger(SDL_FINGERDOWN, 1, 0.5f, 0.5f));
+        in.handle_event(finger(SDL_FINGERMOTION, 1, 0.6f, 0.5f)); // 100 px drag
+        SDL_Delay(500);
+        in.begin_frame();
+        if (in.mouse_pressed(MouseButton::Right)) fail("dragged finger turned into a long press");
+        in.handle_event(finger(SDL_FINGERUP, 1, 0.6f, 0.5f));
     }
 }
 
@@ -387,6 +500,7 @@ int main(int argc, char* argv[]) {
     test_config_unit();
     test_save_data_unit();
     test_input_and_clock_unit();
+    test_touch_gestures_unit();
     test_clipper_bmp_unit();
 
     if (!data_dir.empty()) {
